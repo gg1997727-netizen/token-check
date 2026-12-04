@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Token Check — before you swap</title>
+<style>
+  :root {
+    --bg: #0b0f17; --card: #141b28; --card2: #1a2334; --text: #e8edf5; --muted: #93a1b5;
+    --good: #2fbf71; --caution: #f5a623; --danger: #ef4756; --unknown: #7d8aa0; --accent: #9945ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 24px; line-height: 1.5; }
+  .search { display: flex; gap: 8px; flex-wrap: wrap; }
+  .search input { flex: 1 1 320px; padding: 13px 14px; border-radius: 10px; border: 1px solid #2a3648; background: var(--card); color: var(--text); font-size: 15px; }
+  .search button { padding: 13px 22px; border: 0; border-radius: 10px; background: linear-gradient(90deg, #9945ff, #14f195); color: #06130c; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .search button:disabled { opacity: .55; cursor: wait; }
+  .examples { margin: 12px 0 4px; color: var(--muted); font-size: 13px; }
+  .examples button { background: var(--card2); color: var(--text); border: 1px solid #2a3648; border-radius: 999px; padding: 5px 12px; margin-left: 6px; cursor: pointer; font-size: 13px; }
+  details.settings { margin: 14px 0; color: var(--muted); font-size: 13px; }
+  details.settings input, details.settings select { background: var(--card); color: var(--text); border: 1px solid #2a3648; border-radius: 8px; padding: 8px; margin: 4px 6px 4px 0; }
+  details.settings input { width: min(420px, 90%); }
+  .err { display: none; margin-top: 18px; background: #3a1620; border: 1px solid var(--danger); color: #ffd7dc; padding: 13px 15px; border-radius: 10px; }
+  .token-head { display: none; margin-top: 26px; background: var(--card); border: 1px solid #243046; border-radius: 14px; padding: 18px; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .token-head img { width: 52px; height: 52px; border-radius: 50%; background: #fff; }
+  .token-head .nm { font-size: 22px; font-weight: 700; }
+  .token-head .sym { color: var(--muted); font-weight: 600; }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin-left: auto; }
+  .stats .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .stats .v { font-size: 16px; font-weight: 650; margin-top: 2px; }
+  .verdict { display: none; margin-top: 16px; border-radius: 14px; padding: 16px 18px; font-size: 17px; font-weight: 650; border: 1px solid; line-height: 1.45; }
+  .verdict.good { background: #0f2c1e; border-color: var(--good); }
+  .verdict.caution { background: #33270d; border-color: var(--caution); }
+  .verdict.danger { background: #3a1620; border-color: var(--danger); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 16px; }
+  .check { background: var(--card); border: 1px solid #243046; border-left: 5px solid var(--unknown); border-radius: 12px; padding: 15px 16px; }
+  .check.good { border-left-color: var(--good); }
+  .check.caution { border-left-color: var(--caution); }
+  .check.danger { border-left-color: var(--danger); }
+  .check .lbl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; display: flex; justify-content: space-between; align-items: center; }
+  .badge { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .04em; }
+  .badge.good { background: #0f2c1e; color: var(--good); }
+  .badge.caution { background: #33270d; color: var(--caution); }
+  .badge.danger { background: #3a1620; color: var(--danger); }
+  .badge.unknown { background: #232c3d; color: var(--unknown); }
+  .check .head { font-size: 16.5px; font-weight: 700; margin: 9px 0 6px; line-height: 1.35; }
+  .check .det { color: #c3cedd; font-size: 14px; line-height: 1.55; margin: 0; }
+  .pools { display: none; margin-top: 22px; background: var(--card); border: 1px solid #243046; border-radius: 14px; padding: 16px 18px; overflow-x: auto; }
+  .pools h3 { margin: 0 0 10px; font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #243046; white-space: nowrap; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .foot { margin-top: 30px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .foot a { color: #8ab6ff; }
+  .loading { display: none; margin-top: 22px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔍 Token Check</h1>
+  <p class="sub">About to buy a Solana token? Paste its address and get a plain-language safety report — liquidity, pool age, whether more tokens can be printed, whether your wallet can be frozen, who holds the supply, and whether people are rushing to sell. <b>Before</b> you swap, not after.</p>
+
+  <form class="search" id="form">
+    <input id="addr" type="text" placeholder="Paste a Solana token address (e.g. EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v)" autocomplete="off" spellcheck="false">
+    <button id="go" type="submit">Check token</button>
+  </form>
+  <div class="examples">Try:
+    <button data-ex="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</button>
+    <button data-ex="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
+    <button data-ex="So11111111111111111111111111111111111111112">Wrapped SOL</button>
+  </div>
+
+  <details class="settings">
+    <summary>Optional: use your own CoinGecko API key (higher limits)</summary>
+    <div style="margin-top:8px">
+      <input id="cgkey" type="password" placeholder="CoinGecko API key (stored only in your browser)">
+      <select id="cgtier"><option value="demo">Demo key</option><option value="pro">Pro / Analyst key</option></select>
+      <div>Without a key the app uses CoinGecko's free public onchain API (GeckoTerminal), which has lower rate limits.</div>
+    </div>
+  </details>
+
+  <div class="err" id="err"></div>
+  <div class="loading" id="loading">Reading the blockchain and market data… this takes a few seconds.</div>
+
+  <div class="token-head" id="thead"></div>
+  <div class="verdict" id="verdict"></div>
+  <div class="grid" id="grid"></div>
+  <div class="pools" id="pools"></div>
+
+  <p class="foot">
+    Market data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> (CoinGecko API / GeckoTerminal onchain data).
+    Mint, freeze and holder data read directly from the Solana blockchain via public RPC.<br>
+    This tool is for information only and is not financial advice. A clean report does not make a token safe.
+  </p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const keyInput = $('cgkey'), tierSel = $('cgtier');
+keyInput.value = localStorage.getItem('cgkey') || '';
+tierSel.value = localStorage.getItem('cgtier') || 'demo';
+keyInput.addEventListener('change', () => localStorage.setItem('cgkey', keyInput.value.trim()));
+tierSel.addEventListener('change', () => localStorage.setItem('cgtier', tierSel.value));
+
+document.querySelectorAll('[data-ex]').forEach(b => b.addEventListener('click', () => { $('addr').value = b.dataset.ex; run(); }));
+$('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+
+function fmtUSD(n) {
+  if (n == null) return '—';
+  if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
+  return '$' + Number(n).toFixed(2);
+}
+function fmtPrice(n) {
+  if (n == null) return '—';
+  if (n >= 1) return '$' + n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  return '$' + n.toPrecision(4);
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function run() {
+  const address = $('addr').value.trim();
+  const err = $('err');
+  err.style.display = 'none';
+  $('thead').style.display = 'none'; $('verdict').style.display = 'none'; $('pools').style.display = 'none'; $('grid').innerHTML = '';
+  if (!address) { err.textContent = 'Paste a token address first.'; err.style.display = 'block'; return; }
+  $('go').disabled = true; $('loading').style.display = 'block';
+  try {
+    const headers = {};
+    const k = keyInput.value.trim();
+    if (k) { headers['x-cg-key'] = k; headers['x-cg-tier'] = tierSel.value; }
+    const res = await fetch('/api/check?address=' + encodeURIComponent(address), { headers });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+    render(data);
+  } catch (e) {
+    err.textContent = e.message;
+    err.style.display = 'block';
+  } finally {
+    $('go').disabled = false; $('loading').style.display = 'none';
+  }
+}
+
+function render(r) {
+  const t = r.token || {};
+  const chg = t.changeH24Pct;
+  $('thead').innerHTML =
+    (t.imageUrl ? `<img src="${esc(t.imageUrl)}" alt="">` : '') +
+    `<div><div class="nm">${esc(t.name || 'Unknown token')} <span class="sym">${esc(t.symbol || '')}</span></div>
+     <div style="color:var(--muted);font-size:12.5px;word-break:break-all">${esc(r.address)}</div></div>` +
+    `<div class="stats">
+       <div><div class="k">Price</div><div class="v">${fmtPrice(t.priceUsd)}</div></div>
+       <div><div class="k">24h</div><div class="v" style="color:${chg == null ? 'inherit' : chg >= 0 ? 'var(--good)' : 'var(--danger)'}">${chg == null ? '—' : (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'}</div></div>
+       <div><div class="k">Market cap</div><div class="v">${fmtUSD(t.marketCapUsd)}</div></div>
+       <div><div class="k">24h volume</div><div class="v">${fmtUSD(t.volumeH24Usd)}</div></div>
+     </div>`;
+  $('thead').style.display = 'flex';
+
+  const v = $('verdict');
+  v.className = 'verdict ' + r.verdict.level;
+  v.textContent = (r.verdict.level === 'good' ? '✅ ' : r.verdict.level === 'caution' ? '⚠️ ' : '🛑 ') + r.verdict.text +
+    (r.warnings && r.warnings.length ? ' (' + r.warnings.join(' ') + ')' : '');
+  v.style.display = 'block';
+
+  const badgeText = { good: 'Looks OK', caution: 'Caution', danger: 'Red flag', unknown: 'Unknown' };
+  $('grid').innerHTML = r.checks.map(c =>
+    `<div class="check ${c.status}"><div class="lbl"><span>${esc(c.label)}</span><span class="badge ${c.status}">${badgeText[c.status]}</span></div>
+     <div class="head">${esc(c.headline)}</div><p class="det">${esc(c.detail)}</p></div>`).join('');
+
+  if (r.pools && r.pools.length) {
+    $('pools').innerHTML = '<h3>Most active trading pools</h3><table><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>Created</th></tr>' +
+      r.pools.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.dex || '—')}</td><td>${fmtUSD(p.reserveUsd)}</td><td>${fmtUSD(p.volumeH24Usd)}</td><td>${p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '—'}</td></tr>`).join('') + '</table>';
+    $('pools').style.display = 'block';
+  }
+}
+</script>
+</body>
+</html>
