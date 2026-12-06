@@ -13,6 +13,32 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+// Minimal .env loader (keeps the zero-dependency promise): fills in vars
+// that are not already set in the environment, so `cp .env.example .env`
+// followed by `node server.js` really does pick up the CoinGecko key.
+// Without this, server.js only read process.env and silently fell back
+// to the public GeckoTerminal API even with a filled-in .env.
+(function loadDotEnv() {
+  try {
+    const envPath = path.join(__dirname, '.env');
+    if (!fs.existsSync(envPath)) return;
+    for (const line of fs.readFileSync(envPath, 'utf8').split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq < 1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      if (process.env[key] !== undefined) continue;
+      let value = trimmed.slice(eq + 1).trim();
+      if ((value.startsWith('"') && value.endsWith('"')) ||
+          (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      }
+      process.env[key] = value;
+    }
+  } catch (_) { /* a broken .env must never stop the server from starting */ }
+})();
+
 const PORT = process.env.PORT || 8787;
 const ENV_KEY = process.env.COINGECKO_API_KEY || '';
 const ENV_TIER = (process.env.COINGECKO_API_TIER || 'demo').toLowerCase(); // 'demo' | 'pro'

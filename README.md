@@ -55,7 +55,7 @@ cp .env.example .env        # optional: add your CoinGecko API key
 node server.js              # or: npm start
 ```
 
-Open http://localhost:8787 and paste a token address, or try the built-in examples (USDC, BONK, Wrapped SOL).
+Open http://localhost:8787 and paste a token address, or try the built-in examples (USDC, Wrapped SOL).
 
 API only:
 

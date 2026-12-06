@@ -1,0 +1,19 @@
+# Free-tier deploy blueprint for Render (https://render.com).
+# Zero npm dependencies: the start command is the whole build.
+# Set COINGECKO_API_KEY / COINGECKO_API_TIER in the Render dashboard
+# (Environment tab) — never commit real keys. With no key set, the app
+# still runs on CoinGecko's free public onchain API (GeckoTerminal).
+services:
+  - type: web
+    name: token-check
+    runtime: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node server.js
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: COINGECKO_API_TIER
+        value: pro
