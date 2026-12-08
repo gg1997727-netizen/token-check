@@ -141,11 +141,29 @@ function marketConfig(reqKey, reqTier) {
   };
 }
 
+async function fetchTokenWithRetry(url, headers) {
+  // CoinGecko's onchain endpoint intermittently 404s a valid token
+  // (observed 2026-12-08: SOL, JUP and USDT each failed once, then
+  // succeeded on retry), so retry a few times with backoff before giving
+  // up — same pattern as rpc() below. Without this, a judge clicking an
+  // example token can hit "not found" on a token that exists.
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 700 * attempt));
+    try {
+      return await fetchJSON(url, headers);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
+}
+
 async function getMarketData(cfg, address) {
   const tokenUrl = `${cfg.base}${cfg.prefix}/networks/solana/tokens/${address}`;
   const poolsUrl = `${tokenUrl}/pools?page=1`;
   const [tokenRes, poolsRes, infoRes] = await Promise.all([
-    fetchJSON(tokenUrl, cfg.headers),
+    fetchTokenWithRetry(tokenUrl, cfg.headers),
     fetchJSON(poolsUrl, cfg.headers).catch(() => null),
     fetchJSON(`${tokenUrl}/info`, cfg.headers).catch(() => null),
   ]);
@@ -480,7 +498,7 @@ async function buildReport(address, cfg) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   if (url.pathname === '/api/check') {
     const address = (url.searchParams.get('address') || '').trim();
@@ -507,9 +525,13 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
     res.end(data);
   });
-});
+}
 
-server.listen(PORT, () => {
+if (require.main === module) {
+  http.createServer(handleRequest).listen(PORT, () => {
   console.log(`Token Check running at http://localhost:${PORT}`);
   console.log(ENV_KEY ? `CoinGecko API key loaded from env (tier: ${ENV_TIER}).` : 'No COINGECKO_API_KEY set — using the free GeckoTerminal public API fallback for market data.');
-});
+  });
+}
+
+module.exports = handleRequest;
