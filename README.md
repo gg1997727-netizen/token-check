@@ -86,15 +86,15 @@ token-check/
 
 ## Screenshots
 
-Live reports from the deployed site (https://token-check-olive.vercel.app), captured 2026-12-09:
+Live reports from the deployed site (https://token-check-olive.vercel.app), run 2026-12-09 (full report screenshots are shown in the demo video):
 
 **USDC** — liquidity and pool age look fine; mint and freeze authorities are still active (normal for a regulated stablecoin); top 10 holders own about 45.5%; 45% of recent trades were sells. Overall: caution.
 
-![USDC report](docs/screenshots/usdc-report.png)
+Try it live: paste the USDC mint address `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` at [token-check-olive.vercel.app](https://token-check-olive.vercel.app).
 
 **Wrapped SOL** — mint and freeze authorities are switched off; top 10 holders own about 59.2%; 52% of recent trades were sells. Overall: caution.
 
-![Wrapped SOL report](docs/screenshots/sol-report.png)
+Try it live: paste the Wrapped SOL mint address `So11111111111111111111111111111111111111112` at [token-check-olive.vercel.app](https://token-check-olive.vercel.app).
 
 ## Disclaimer
 
