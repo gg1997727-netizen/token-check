@@ -6,6 +6,8 @@ Most people who lose money on Solana tokens lose it in the first minute: they bu
 
 Built for the **CoinGecko "Long Tail" hackathon — Consumer Apps track** (Superteam Earn), December 2026. This is a brand-new project, built from scratch during the hackathon window (from 1 Dec 2026).
 
+**Live demo:** https://token-check-olive.vercel.app — paste a Solana token address and get a report in seconds.
+
 ## What it checks
 
 | Check | Question it answers | Source |
@@ -63,15 +65,20 @@ API only:
 curl "http://localhost:8787/api/check?address=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 ```
 
-Deployment: any host that runs a small Node process (Render, Railway, Fly.io, a VPS) works — it's a single file server with zero npm dependencies. Set the env vars there the same way.
+Deployment: any host that runs a small Node process (Render, Railway, Fly.io, a VPS) works — it's a single file server with zero npm dependencies. Set the env vars there the same way. The live deployment runs on Vercel (serverless entry in `api/check.js`): https://token-check-olive.vercel.app.
 
 ## Project layout
 
 ```
 token-check/
 ├── server.js          # zero-dependency Node server + /api/check report builder
+├── api/
+│   └── check.js       # Vercel serverless entry (reuses the server.js handler)
 ├── public/
 │   └── index.html     # single-page UI (inline CSS/JS)
+├── docs/
+│   └── screenshots/   # live report screenshots (see below)
+├── render.yaml        # Render free-tier deploy config
 ├── .env.example       # config template — no real keys
 ├── package.json
 └── README.md
@@ -79,7 +86,15 @@ token-check/
 
 ## Screenshots
 
-<!-- TODO before submission: add 2–4 screenshots of a real report (e.g. USDC and a high-risk token) here. -->
+Live reports from the deployed site (https://token-check-olive.vercel.app), captured 2026-12-09:
+
+**USDC** — liquidity and pool age look fine; mint and freeze authorities are still active (normal for a regulated stablecoin); top 10 holders own about 45.5%; 45% of recent trades were sells. Overall: caution.
+
+![USDC report](docs/screenshots/usdc-report.png)
+
+**Wrapped SOL** — mint and freeze authorities are switched off; top 10 holders own about 59.2%; 52% of recent trades were sells. Overall: caution.
+
+![Wrapped SOL report](docs/screenshots/sol-report.png)
 
 ## Disclaimer
 
