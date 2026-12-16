@@ -496,7 +496,7 @@ async function buildReport(address, cfg) {
 
 /* ---------------- http server ---------------- */
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 
 async function handleRequest(req, res) {
   const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -509,7 +509,7 @@ async function handleRequest(req, res) {
     const cfg = marketConfig(req.headers['x-cg-key'], req.headers['x-cg-tier']);
     try {
       const report = await buildReport(address, cfg);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' });
       res.end(JSON.stringify(report));
     } catch (e) {
       res.writeHead(e.httpStatus || 500, { 'Content-Type': 'application/json' });
@@ -522,7 +522,7 @@ async function handleRequest(req, res) {
   const full = path.join(PUBLIC_DIR, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
   fs.readFile(full, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
     res.end(data);
   });
 }

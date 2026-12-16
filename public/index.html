@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Token Check — before you swap</title>
+<meta name="description" content="Paste a Solana token address and get a plain-language safety report before you buy: liquidity, pool age, mint/freeze authority, holder concentration and sell pressure.">
+<meta property="og:title" content="Token Check — before you swap">
+<meta property="og:description" content="Plain-language Solana token safety report powered by CoinGecko data and on-chain checks.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>">
 <style>
   :root {
     --bg: #0b0f17; --card: #141b28; --card2: #1a2334; --text: #e8edf5; --muted: #93a1b5;
@@ -56,6 +60,11 @@
   .foot { margin-top: 30px; color: var(--muted); font-size: 13px; line-height: 1.6; }
   .foot a { color: #8ab6ff; }
   .loading { display: none; margin-top: 22px; color: var(--muted); }
+  .sharebar { display:none; margin-top:14px; gap:8px; flex-wrap:wrap; }
+  .sharebar button { background:var(--card2); color:var(--text); border:1px solid #2a3648; border-radius:999px; padding:7px 14px; cursor:pointer; font-size:13px; }
+  .recent { margin-top:10px; color:var(--muted); font-size:13px; }
+  .recent button { background:none; border:0; color:#8ab6ff; cursor:pointer; padding:2px 4px; font-size:13px; }
+  @media (max-width:560px){ h1{font-size:25px} .stats{margin-left:0; gap:16px} .search button{flex:1} .grid{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
@@ -70,6 +79,7 @@
   <div class="examples">Try:
     <button data-ex="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</button>
     <button data-ex="So11111111111111111111111111111111111111112">Wrapped SOL</button>
+    <button data-ex="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
   </div>
 
   <details class="settings">
@@ -88,6 +98,8 @@
   <div class="verdict" id="verdict"></div>
   <div class="grid" id="grid"></div>
   <div class="pools" id="pools"></div>
+  <div class="sharebar" id="sharebar"><button id="copylink">Copy share link</button><button id="copyreport">Copy report summary</button><span id="copied" style="color:var(--good);font-size:13px"></span></div>
+  <div class="recent" id="recent"></div>
 
   <p class="foot">
     Market data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> (CoinGecko API / GeckoTerminal onchain data).
@@ -104,6 +116,8 @@ tierSel.value = localStorage.getItem('cgtier') || 'demo';
 keyInput.addEventListener('change', () => localStorage.setItem('cgkey', keyInput.value.trim()));
 tierSel.addEventListener('change', () => localStorage.setItem('cgtier', tierSel.value));
 
+let lastReport=null;
+function renderRecent(){ try{const r=JSON.parse(localStorage.getItem('recent')||'[]'); $('recent').innerHTML=r.length?'Recent: '+r.map(x=>`<button data-recent="${esc(x.address)}">${esc(x.label)}</button>`).join(' · '):''; document.querySelectorAll('[data-recent]').forEach(b=>b.onclick=()=>{$('addr').value=b.dataset.recent;run();});}catch(e){} }
 document.querySelectorAll('[data-ex]').forEach(b => b.addEventListener('click', () => { $('addr').value = b.dataset.ex; run(); }));
 $('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
 
@@ -125,7 +139,7 @@ async function run() {
   const address = $('addr').value.trim();
   const err = $('err');
   err.style.display = 'none';
-  $('thead').style.display = 'none'; $('verdict').style.display = 'none'; $('pools').style.display = 'none'; $('grid').innerHTML = '';
+  $('thead').style.display = 'none'; $('verdict').style.display = 'none'; $('pools').style.display = 'none'; $('grid').innerHTML = ''; $('sharebar').style.display='none';
   if (!address) { err.textContent = 'Paste a token address first.'; err.style.display = 'block'; return; }
   $('go').disabled = true; $('loading').style.display = 'block';
   try {
@@ -135,7 +149,7 @@ async function run() {
     const res = await fetch('/api/check?address=' + encodeURIComponent(address), { headers });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Something went wrong.');
-    render(data);
+    render(data); history.replaceState(null,'','?address='+encodeURIComponent(address));
   } catch (e) {
     err.textContent = e.message;
     err.style.display = 'block';
@@ -145,6 +159,8 @@ async function run() {
 }
 
 function render(r) {
+  lastReport=r; $('sharebar').style.display='flex';
+  try{const label=(r.token.symbol||r.address.slice(0,6)); let rec=JSON.parse(localStorage.getItem('recent')||'[]').filter(x=>x.address!==r.address); rec.unshift({address:r.address,label}); localStorage.setItem('recent',JSON.stringify(rec.slice(0,5))); renderRecent();}catch(e){}
   const t = r.token || {};
   const chg = t.changeH24Pct;
   $('thead').innerHTML =
@@ -176,6 +192,12 @@ function render(r) {
     $('pools').style.display = 'block';
   }
 }
+</script>
+<script>
+document.getElementById('copylink').onclick=async()=>{await navigator.clipboard.writeText(location.href);document.getElementById('copied').textContent='Link copied';};
+document.getElementById('copyreport').onclick=async()=>{if(!lastReport)return;const t=`Token Check: ${lastReport.token.name||''} (${lastReport.token.symbol||''})\n${lastReport.verdict.text}\n`+lastReport.checks.map(c=>`- ${c.label}: ${c.headline}`).join('\n')+`\n${location.href}`;await navigator.clipboard.writeText(t);document.getElementById('copied').textContent='Report copied';};
+renderRecent();
+const q=new URLSearchParams(location.search).get('address'); if(q){document.getElementById('addr').value=q; run();}
 </script>
 </body>
 </html>

@@ -6,7 +6,7 @@ Most people who lose money on Solana tokens lose it in the first minute: they bu
 
 Built for the **CoinGecko "Long Tail" hackathon — Consumer Apps track** (Superteam Earn), December 2026. This is a brand-new project, built from scratch during the hackathon window (from 1 Dec 2026).
 
-**Live demo:** https://token-check-olive.vercel.app — paste a Solana token address and get a report in seconds.
+**Live demo:** https://token-check-olive.vercel.app — paste a Solana token address and get a report in seconds. Reports are shareable via `?address=<mint>` deep links, with copy-link / copy-summary buttons and recent-check shortcuts.
 
 ## What it checks
 
@@ -86,11 +86,17 @@ token-check/
 
 ## Screenshots
 
+![Homepage](https://token-check-olive.vercel.app/screenshots/homepage.jpg)
+
 Live reports from the deployed site (https://token-check-olive.vercel.app), run 2026-12-09 (full report screenshots are shown in the demo video):
+
+![USDC report](https://token-check-olive.vercel.app/screenshots/usdc-report.jpg)
 
 **USDC** — liquidity and pool age look fine; mint and freeze authorities are still active (normal for a regulated stablecoin); top 10 holders own about 45.5%; 45% of recent trades were sells. Overall: caution.
 
 Try it live: paste the USDC mint address `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` at [token-check-olive.vercel.app](https://token-check-olive.vercel.app).
+
+![Wrapped SOL report](https://token-check-olive.vercel.app/screenshots/sol-report.jpg)
 
 **Wrapped SOL** — mint and freeze authorities are switched off; top 10 holders own about 59.2%; 52% of recent trades were sells. Overall: caution.
 
