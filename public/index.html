@@ -62,6 +62,11 @@
   .loading { display: none; margin-top: 22px; color: var(--muted); }
   .sharebar { display:none; margin-top:14px; gap:8px; flex-wrap:wrap; }
   .sharebar button { background:var(--card2); color:var(--text); border:1px solid #2a3648; border-radius:999px; padding:7px 14px; cursor:pointer; font-size:13px; }
+  .actions { display:none; margin-top:14px; gap:8px; flex-wrap:wrap; align-items:center; }
+  .actions span { color:var(--muted); font-size:13px; }
+  .actions a { background:var(--card2); color:#8ab6ff; border:1px solid #2a3648; border-radius:999px; padding:7px 14px; font-size:13px; text-decoration:none; }
+  .actions a:hover { border-color:#8ab6ff; }
+  .counts { margin-top:8px; font-size:13.5px; font-weight:600; opacity:.92; }
   .recent { margin-top:10px; color:var(--muted); font-size:13px; }
   .recent button { background:none; border:0; color:#8ab6ff; cursor:pointer; padding:2px 4px; font-size:13px; }
   @media (max-width:560px){ h1{font-size:25px} .stats{margin-left:0; gap:16px} .search button{flex:1} .grid{grid-template-columns:1fr} }
@@ -73,7 +78,7 @@
   <p class="sub">About to buy a Solana token? Paste its address and get a plain-language safety report — liquidity, pool age, whether more tokens can be printed, whether your wallet can be frozen, who holds the supply, and whether people are rushing to sell. <b>Before</b> you swap, not after.</p>
 
   <form class="search" id="form">
-    <input id="addr" type="text" placeholder="Paste a Solana token address (e.g. EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v)" autocomplete="off" spellcheck="false">
+    <input id="addr" type="text" placeholder="Paste a Solana token address — or a Solscan / Jupiter link" autocomplete="off" spellcheck="false">
     <button id="go" type="submit">Check token</button>
   </form>
   <div class="examples">Try:
@@ -98,6 +103,7 @@
   <div class="verdict" id="verdict"></div>
   <div class="grid" id="grid"></div>
   <div class="pools" id="pools"></div>
+  <div class="actions" id="actions"></div>
   <div class="sharebar" id="sharebar"><button id="copylink">Copy share link</button><button id="copyreport">Copy report summary</button><span id="copied" style="color:var(--good);font-size:13px"></span></div>
   <div class="recent" id="recent"></div>
 
@@ -135,12 +141,28 @@ function fmtPrice(n) {
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+// Accept a bare mint address, or pull it out of a pasted Solscan / Jupiter /
+// GeckoTerminal link so users can paste whatever they were just looking at.
+function extractAddress(raw) {
+  const s = String(raw || '').trim();
+  if (BASE58.test(s)) return s;
+  const buy = s.match(/[?&]buy=([1-9A-HJ-NP-Za-km-z]{32,44})/);
+  if (buy) return buy[1];
+  const tok = s.match(/\/(?:token|tokens)\/([1-9A-HJ-NP-Za-km-z]{32,44})/);
+  if (tok) return tok[1];
+  const all = s.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g);
+  return all && all.length === 1 ? all[0] : s;
+}
+
 async function run() {
-  const address = $('addr').value.trim();
+  const address = extractAddress($('addr').value);
   const err = $('err');
   err.style.display = 'none';
-  $('thead').style.display = 'none'; $('verdict').style.display = 'none'; $('pools').style.display = 'none'; $('grid').innerHTML = ''; $('sharebar').style.display='none';
+  $('thead').style.display = 'none'; $('verdict').style.display = 'none'; $('pools').style.display = 'none'; $('grid').innerHTML = ''; $('sharebar').style.display='none'; $('actions').style.display='none';
   if (!address) { err.textContent = 'Paste a token address first.'; err.style.display = 'block'; return; }
+  if (!BASE58.test(address)) { err.textContent = 'That does not look like a Solana token address. Paste the token\'s mint address (32–44 characters), or a Solscan / Jupiter link to it.'; err.style.display = 'block'; return; }
+  $('addr').value = address;
   $('go').disabled = true; $('loading').style.display = 'block';
   try {
     const headers = {};
@@ -177,9 +199,21 @@ function render(r) {
 
   const v = $('verdict');
   v.className = 'verdict ' + r.verdict.level;
-  v.textContent = (r.verdict.level === 'good' ? '✅ ' : r.verdict.level === 'caution' ? '⚠️ ' : '🛑 ') + r.verdict.text +
-    (r.warnings && r.warnings.length ? ' (' + r.warnings.join(' ') + ')' : '');
+  const counts = { good: 0, caution: 0, danger: 0, unknown: 0 };
+  (r.checks || []).forEach(c => { if (counts[c.status] != null) counts[c.status]++; });
+  const countLine = [counts.good + ' OK', counts.caution + ' caution', counts.danger + ' red flag' + (counts.danger === 1 ? '' : 's')]
+    .concat(counts.unknown ? [counts.unknown + ' unknown'] : []).join(' · ');
+  v.innerHTML = esc((r.verdict.level === 'good' ? '✅ ' : r.verdict.level === 'caution' ? '⚠️ ' : '🛑 ') + r.verdict.text +
+    (r.warnings && r.warnings.length ? ' (' + r.warnings.join(' ') + ')' : '')) +
+    `<div class="counts">${esc(countLine)} — of ${(r.checks || []).length} checks</div>`;
   v.style.display = 'block';
+
+  const a = encodeURIComponent(r.address);
+  $('actions').innerHTML = '<span>Next:</span>' +
+    `<a href="https://solscan.io/token/${a}" target="_blank" rel="noopener">View on Solscan ↗</a>` +
+    `<a href="https://www.geckoterminal.com/solana/tokens/${a}" target="_blank" rel="noopener">Pools on GeckoTerminal ↗</a>` +
+    `<a href="https://jup.ag/swap?sell=So11111111111111111111111111111111111111112&buy=${a}" target="_blank" rel="noopener">Swap on Jupiter ↗</a>`;
+  $('actions').style.display = 'flex';
 
   const badgeText = { good: 'Looks OK', caution: 'Caution', danger: 'Red flag', unknown: 'Unknown' };
   $('grid').innerHTML = r.checks.map(c =>

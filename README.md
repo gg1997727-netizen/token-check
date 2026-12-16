@@ -6,7 +6,7 @@ Most people who lose money on Solana tokens lose it in the first minute: they bu
 
 Built for the **CoinGecko "Long Tail" hackathon — Consumer Apps track** (Superteam Earn), December 2026. This is a brand-new project, built from scratch during the hackathon window (from 1 Dec 2026).
 
-**Live demo:** https://token-check-olive.vercel.app — paste a Solana token address and get a report in seconds. Reports are shareable via `?address=<mint>` deep links, with copy-link / copy-summary buttons and recent-check shortcuts.
+**Live demo:** https://token-check-olive.vercel.app — paste a Solana token address and get a report in seconds. Reports are shareable via `?address=<mint>` deep links, with copy-link / copy-summary buttons and recent-check shortcuts. You can also paste a Solscan / Jupiter / GeckoTerminal link instead of a bare mint address — the address is extracted automatically — and each report links onward to Solscan, GeckoTerminal pools and a pre-filled Jupiter swap.
 
 ## What it checks
 
