@@ -78,7 +78,7 @@
   <p class="sub">About to buy a Solana token? Paste its address and get a plain-language safety report — liquidity, pool age, whether more tokens can be printed, whether your wallet can be frozen, who holds the supply, and whether people are rushing to sell. <b>Before</b> you swap, not after.</p>
 
   <form class="search" id="form">
-    <input id="addr" type="text" placeholder="Paste a Solana token address — or a Solscan / Jupiter link" autocomplete="off" spellcheck="false">
+    <input id="addr" type="text" aria-label="Solana token address" placeholder="Paste a Solana token address — or a Solscan / Jupiter link" autocomplete="off" spellcheck="false">
     <button id="go" type="submit">Check token</button>
   </form>
   <div class="examples">Try:
@@ -96,8 +96,8 @@
     </div>
   </details>
 
-  <div class="err" id="err"></div>
-  <div class="loading" id="loading">Reading the blockchain and market data… this takes a few seconds.</div>
+  <div class="err" id="err" role="alert" aria-live="polite"></div>
+  <div class="loading" id="loading" aria-live="polite">Reading the blockchain and market data… this takes a few seconds.</div>
 
   <div class="token-head" id="thead"></div>
   <div class="verdict" id="verdict"></div>
@@ -168,7 +168,12 @@ async function run() {
     const headers = {};
     const k = keyInput.value.trim();
     if (k) { headers['x-cg-key'] = k; headers['x-cg-tier'] = tierSel.value; }
-    const res = await fetch('/api/check?address=' + encodeURIComponent(address), { headers });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 35000);
+    let res;
+    try { res = await fetch('/api/check?address=' + encodeURIComponent(address), { headers, signal: ctrl.signal }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'That took too long — the data sources may be busy. Wait a few seconds and try again.' : 'Network error — check your connection and try again.'); }
+    finally { clearTimeout(timer); }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Something went wrong.');
     render(data); history.replaceState(null,'','?address='+encodeURIComponent(address));
@@ -205,7 +210,9 @@ function render(r) {
     .concat(counts.unknown ? [counts.unknown + ' unknown'] : []).join(' · ');
   v.innerHTML = esc((r.verdict.level === 'good' ? '✅ ' : r.verdict.level === 'caution' ? '⚠️ ' : '🛑 ') + r.verdict.text +
     (r.warnings && r.warnings.length ? ' (' + r.warnings.join(' ') + ')' : '')) +
-    `<div class="counts">${esc(countLine)} — of ${(r.checks || []).length} checks</div>`;
+    `<div class="counts">${esc(countLine)} — of ${(r.checks || []).length} checks` +
+    (r.generatedAt ? ` · generated ${esc(new Date(r.generatedAt).toLocaleTimeString())}` : '') +
+    (r.dataSource ? ` · market data: ${r.dataSource === 'coingecko' ? 'CoinGecko API' : 'GeckoTerminal (CoinGecko free onchain API)'}` : '') + `</div>`;
   v.style.display = 'block';
 
   const a = encodeURIComponent(r.address);
@@ -228,8 +235,9 @@ function render(r) {
 }
 </script>
 <script>
-document.getElementById('copylink').onclick=async()=>{await navigator.clipboard.writeText(location.href);document.getElementById('copied').textContent='Link copied';};
-document.getElementById('copyreport').onclick=async()=>{if(!lastReport)return;const t=`Token Check: ${lastReport.token.name||''} (${lastReport.token.symbol||''})\n${lastReport.verdict.text}\n`+lastReport.checks.map(c=>`- ${c.label}: ${c.headline}`).join('\n')+`\n${location.href}`;await navigator.clipboard.writeText(t);document.getElementById('copied').textContent='Report copied';};
+async function copyText(t,label){try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}ta.remove();}document.getElementById('copied').textContent=label;}
+document.getElementById('copylink').onclick=()=>copyText(location.href,'Link copied');
+document.getElementById('copyreport').onclick=()=>{if(!lastReport)return;const t=`Token Check: ${lastReport.token.name||''} (${lastReport.token.symbol||''})\n${lastReport.verdict.text}\n`+lastReport.checks.map(c=>`- ${c.label}: ${c.headline}`).join('\n')+`\n${location.href}`;copyText(t,'Report copied');};
 renderRecent();
 const q=new URLSearchParams(location.search).get('address'); if(q){document.getElementById('addr').value=q; run();}
 </script>

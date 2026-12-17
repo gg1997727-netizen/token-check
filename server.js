@@ -408,8 +408,15 @@ function checkSellPressure(market) {
 function verdictFor(checks) {
   const dangers = checks.filter((c) => c.status === 'danger').length;
   const cautions = checks.filter((c) => c.status === 'caution').length;
-  if (dangers >= 2) return { level: 'danger', text: 'High risk — several serious red flags. Most people should walk away.' };
-  if (dangers === 1) return { level: 'danger', text: 'High risk — one serious red flag below. Read it before you even think about buying.' };
+  const unknowns = checks.filter((c) => c.status === 'unknown').length;
+  // An unverified check must never let the verdict read as "all clear":
+  // if a data source was rate-limited, say the report is incomplete.
+  const incomplete = unknowns > 0
+    ? ` Note: ${unknowns} of ${checks.length} checks could not be verified this time, so this report is incomplete — try again in a minute.`
+    : '';
+  if (dangers >= 2) return { level: 'danger', text: 'High risk — several serious red flags. Most people should walk away.' + incomplete };
+  if (dangers === 1) return { level: 'danger', text: 'High risk — one serious red flag below. Read it before you even think about buying.' + incomplete };
+  if (unknowns > 0) return { level: 'caution', text: 'Incomplete report — nothing fatal found in the checks that ran, but some risks could not be verified.' + incomplete };
   if (cautions >= 2) return { level: 'caution', text: 'Mixed picture — no fatal flaw found, but a few things deserve caution.' };
   if (cautions === 1) return { level: 'caution', text: 'Mostly fine — one caution flag worth knowing about.' };
   return { level: 'good', text: 'No major red flags found in these checks. That is not a guarantee — always do your own research.' };
