@@ -43,6 +43,7 @@ The safety-critical checks read the token **directly from the Solana blockchain*
 
 - `getAccountInfo` (jsonParsed) on the mint account → `mintAuthority`, `freezeAuthority`, `supply`, `decimals`. These two authorities decide whether supply can be inflated and whether holders can be frozen — the two classic Solana rug-pull levers.
 - `getTokenLargestAccounts` on the mint → the largest token accounts, used to compute the top-1 and top-10 share of total supply (holder concentration), with an on-page caveat that the largest accounts can include exchange and pool wallets.
+- The mint account's parsed type is verified before grading: pasting a token account (one wallet's holding) instead of the mint returns a clear error naming the actual mint, instead of a misleadingly clean report. For **Token-2022** mints, risky extensions (permanent delegate, non-transferable, transfer hook, transfer fee, frozen-by-default, pausable) are surfaced in plain language alongside the six checks.
 
 Solana is not a badge here: two of the six checks — including the two most dangerous ones — exist only because the app reads Solana state itself.
 

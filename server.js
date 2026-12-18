@@ -405,6 +405,35 @@ function checkSellPressure(market) {
   };
 }
 
+// Token-2022 mints can carry extensions that change what "holding" means
+// in ways the six checks do not cover — a permanent delegate can move or
+// burn tokens from any wallet, a non-transferable token cannot be sold,
+// a transfer hook can block transfers, a transfer fee skims every trade.
+// Surface those in plain language alongside (not inside) the six checks.
+function extensionWarnings(mintInfo) {
+  const exts = Array.isArray(mintInfo?.extensions) ? mintInfo.extensions : [];
+  const out = [];
+  for (const e of exts) {
+    const name = e?.extension;
+    const state = e?.state || {};
+    if (name === 'permanentDelegate' && state.delegate) {
+      out.push(`Token-2022 permanent delegate: the issuer (${state.delegate}) can transfer or burn this token from any wallet without the owner's signature. Regulated issuers use this for compliance; for an unknown token it means your balance is never fully yours.`);
+    } else if (name === 'nonTransferable') {
+      out.push('Token-2022 non-transferable: this token cannot be transferred between wallets, so you may not be able to sell it at all.');
+    } else if (name === 'transferHook' && state.programId) {
+      out.push(`Token-2022 transfer hook: a custom program (${state.programId}) runs on every transfer and could block or condition selling.`);
+    } else if (name === 'transferFeeConfig') {
+      const bps = Math.max(state.newerTransferFee?.transferFeeBasisPoints || 0, state.olderTransferFee?.transferFeeBasisPoints || 0);
+      if (bps > 0) out.push(`Token-2022 transfer fee: about ${(bps / 100).toFixed(2)}% is taken on every transfer, including when you sell.`);
+    } else if (name === 'defaultAccountState' && state.state === 'frozen') {
+      out.push('Token-2022 default account state is frozen: new holders start frozen until the issuer thaws them, which can trap buyers.');
+    } else if (name === 'pausable' || name === 'pausableConfig') {
+      out.push('Token-2022 pausable: the issuer can pause all transfers of this token.');
+    }
+  }
+  return out;
+}
+
 function verdictFor(checks) {
   const dangers = checks.filter((c) => c.status === 'danger').length;
   const cautions = checks.filter((c) => c.status === 'caution').length;
@@ -434,13 +463,35 @@ async function buildReport(address, cfg) {
     return null;
   });
   const mintPromise = rpc('getAccountInfo', [address, { encoding: 'jsonParsed', commitment: 'confirmed' }])
-    .then((r) => r?.value?.data?.parsed?.info || null)
+    .then((r) => {
+      const value = r?.value;
+      if (!value) return null;
+      return {
+        owner: value.owner || null,
+        type: value.data?.parsed?.type || null,
+        info: value.data?.parsed?.info || null,
+      };
+    })
     .catch(() => null);
   const largestPromise = rpc('getTokenLargestAccounts', [address, { commitment: 'confirmed' }])
     .then((r) => r?.value || null)
     .catch(() => null);
 
-  const [market, mintInfo, largest] = await Promise.all([marketPromise, mintPromise, largestPromise]);
+  const [market, mintAccount, largest] = await Promise.all([marketPromise, mintPromise, largestPromise]);
+
+  // A token account (one wallet's holding) parses with type "account" and
+  // has no mint/freeze authority fields — grading it as a mint would read
+  // as "authority switched off" and produce a dangerously clean report for
+  // the wrong address. Reject it and point at the actual mint instead.
+  if (mintAccount && mintAccount.type && mintAccount.type !== 'mint') {
+    const hint = mintAccount.info?.mint
+      ? ` That address is a token account (one wallet's holding), not the token itself — paste the token mint instead: ${mintAccount.info.mint}`
+      : ' That address exists on Solana but is not a token mint — paste the token\'s mint address.';
+    const err = new Error('Not a token mint.' + hint);
+    err.httpStatus = 400;
+    throw err;
+  }
+  const mintInfo = mintAccount?.type === 'mint' ? mintAccount.info : null;
 
   if (!market && !mintInfo) {
     const err = new Error('This address was not found as a Solana token — check the address and try again.');
@@ -491,7 +542,13 @@ async function buildReport(address, cfg) {
       volumeH24Usd: m.volumeH24Usd,
       decimals: mintInfo?.decimals ?? null,
       totalSupply: supplyUi,
+      tokenProgram: mintAccount?.owner === 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+        ? 'Token-2022'
+        : mintAccount?.owner === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+          ? 'SPL Token'
+          : null,
     },
+    extensionWarnings: extensionWarnings(mintInfo),
     pools: m.pools.slice(0, 3).map((p) => ({
       name: p.name, dex: p.dex, reserveUsd: p.reserveUsd, volumeH24Usd: p.volumeH24Usd, createdAt: p.createdAt, address: p.address,
     })),

@@ -67,6 +67,9 @@
   .actions a { background:var(--card2); color:#8ab6ff; border:1px solid #2a3648; border-radius:999px; padding:7px 14px; font-size:13px; text-decoration:none; }
   .actions a:hover { border-color:#8ab6ff; }
   .counts { margin-top:8px; font-size:13.5px; font-weight:600; opacity:.92; }
+  .extwarn { display:none; margin-top:14px; background:#33270d; border:1px solid var(--caution); border-radius:14px; padding:14px 18px; font-size:14.5px; line-height:1.55; }
+  .extwarn b { display:block; margin-bottom:6px; }
+  .extwarn p { margin:6px 0 0; }
   .recent { margin-top:10px; color:var(--muted); font-size:13px; }
   .recent button { background:none; border:0; color:#8ab6ff; cursor:pointer; padding:2px 4px; font-size:13px; }
   @media (max-width:560px){ h1{font-size:25px} .stats{margin-left:0; gap:16px} .search button{flex:1} .grid{grid-template-columns:1fr} }
@@ -101,6 +104,7 @@
 
   <div class="token-head" id="thead"></div>
   <div class="verdict" id="verdict"></div>
+  <div class="extwarn" id="extwarn"></div>
   <div class="grid" id="grid"></div>
   <div class="pools" id="pools"></div>
   <div class="actions" id="actions"></div>
@@ -159,7 +163,7 @@ async function run() {
   const address = extractAddress($('addr').value);
   const err = $('err');
   err.style.display = 'none';
-  $('thead').style.display = 'none'; $('verdict').style.display = 'none'; $('pools').style.display = 'none'; $('grid').innerHTML = ''; $('sharebar').style.display='none'; $('actions').style.display='none';
+  $('thead').style.display = 'none'; $('verdict').style.display = 'none'; $('extwarn').style.display = 'none'; $('pools').style.display = 'none'; $('grid').innerHTML = ''; $('sharebar').style.display='none'; $('actions').style.display='none';
   if (!address) { err.textContent = 'Paste a token address first.'; err.style.display = 'block'; return; }
   if (!BASE58.test(address)) { err.textContent = 'That does not look like a Solana token address. Paste the token\'s mint address (32–44 characters), or a Solscan / Jupiter link to it.'; err.style.display = 'block'; return; }
   $('addr').value = address;
@@ -193,7 +197,7 @@ function render(r) {
   $('thead').innerHTML =
     (t.imageUrl ? `<img src="${esc(t.imageUrl)}" alt="">` : '') +
     `<div><div class="nm">${esc(t.name || 'Unknown token')} <span class="sym">${esc(t.symbol || '')}</span></div>
-     <div style="color:var(--muted);font-size:12.5px;word-break:break-all">${esc(r.address)}</div></div>` +
+     <div style="color:var(--muted);font-size:12.5px;word-break:break-all">${esc(r.address)}${t.tokenProgram ? ' · ' + esc(t.tokenProgram) : ''}</div></div>` +
     `<div class="stats">
        <div><div class="k">Price</div><div class="v">${fmtPrice(t.priceUsd)}</div></div>
        <div><div class="k">24h</div><div class="v" style="color:${chg == null ? 'inherit' : chg >= 0 ? 'var(--good)' : 'var(--danger)'}">${chg == null ? '—' : (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'}</div></div>
@@ -214,6 +218,15 @@ function render(r) {
     (r.generatedAt ? ` · generated ${esc(new Date(r.generatedAt).toLocaleTimeString())}` : '') +
     (r.dataSource ? ` · market data: ${r.dataSource === 'coingecko' ? 'CoinGecko API' : 'GeckoTerminal (CoinGecko free onchain API)'}` : '') + `</div>`;
   v.style.display = 'block';
+
+  const ew = $('extwarn');
+  if (r.extensionWarnings && r.extensionWarnings.length) {
+    ew.innerHTML = '<b>⚠️ Token-2022 extension risks (outside the six checks)</b>' +
+      r.extensionWarnings.map(w => `<p>${esc(w)}</p>`).join('');
+    ew.style.display = 'block';
+  } else {
+    ew.style.display = 'none';
+  }
 
   const a = encodeURIComponent(r.address);
   $('actions').innerHTML = '<span>Next:</span>' +
@@ -237,7 +250,7 @@ function render(r) {
 <script>
 async function copyText(t,label){try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}ta.remove();}document.getElementById('copied').textContent=label;}
 document.getElementById('copylink').onclick=()=>copyText(location.href,'Link copied');
-document.getElementById('copyreport').onclick=()=>{if(!lastReport)return;const t=`Token Check: ${lastReport.token.name||''} (${lastReport.token.symbol||''})\n${lastReport.verdict.text}\n`+lastReport.checks.map(c=>`- ${c.label}: ${c.headline}`).join('\n')+`\n${location.href}`;copyText(t,'Report copied');};
+document.getElementById('copyreport').onclick=()=>{if(!lastReport)return;const t=`Token Check: ${lastReport.token.name||''} (${lastReport.token.symbol||''})\n${lastReport.verdict.text}\n`+lastReport.checks.map(c=>`- ${c.label}: ${c.headline}`).join('\n')+((lastReport.extensionWarnings||[]).length?'\n'+lastReport.extensionWarnings.map(w=>'! '+w).join('\n'):'')+`\n${location.href}`;copyText(t,'Report copied');};
 renderRecent();
 const q=new URLSearchParams(location.search).get('address'); if(q){document.getElementById('addr').value=q; run();}
 </script>
