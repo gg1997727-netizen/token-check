@@ -47,6 +47,8 @@ The safety-critical checks read the token **directly from the Solana blockchain*
 
 Solana is not a badge here: two of the six checks — including the two most dangerous ones — exist only because the app reads Solana state itself.
 
+One more identity guard sits alongside the six checks: anyone can create a token and give it a famous name, symbol and logo, and a copycat can pass every mechanical check while being worthless. If a token calls itself USDC, USDT, SOL, BONK, JUP or PYUSD but its mint is not that asset's official mint (lookalike-letter symbols like a Cyrillic "С" included), the report leads with a red impersonation warning naming the real mint, and the verdict can never read as safe. A token that *is* the official mint gets a green "official mint" confirmation instead.
+
 ## Run it
 
 Requirements: Node.js 18+ (no dependencies to install).

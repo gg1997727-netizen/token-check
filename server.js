@@ -434,7 +434,58 @@ function extensionWarnings(mintInfo) {
   return out;
 }
 
-function verdictFor(checks) {
+// Anyone can create a Solana token and give it a famous name, symbol and
+// logo — the metadata is whatever the creator writes, and nothing on-chain
+// reserves "USDC". A copycat can even pass the six checks (deep-looking
+// pool, authorities off) while being worthless, because the checks grade
+// the token's mechanics, not its identity. So identity gets its own
+// plain-language warning: if a token calls itself one of the best-known
+// Solana assets but its mint is not that asset's official mint, say so
+// loudly and never let the verdict read as safe. Matching the official
+// mint is shown as a positive confirmation instead.
+const KNOWN_TOKENS = [
+  { symbol: 'USDC', names: ['usd coin'], label: 'Circle USD Coin', mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' },
+  { symbol: 'USDT', names: ['tether', 'tether usd'], label: 'Tether USD', mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' },
+  { symbol: 'SOL', names: ['wrapped sol', 'solana'], label: 'Wrapped SOL', mint: 'So11111111111111111111111111111111111111112' },
+  { symbol: 'BONK', names: ['bonk'], label: 'BONK', mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263' },
+  { symbol: 'JUP', names: ['jupiter'], label: 'Jupiter', mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN' },
+  { symbol: 'PYUSD', names: ['paypal usd'], label: 'PayPal USD', mint: '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo' },
+];
+
+// Fold common Cyrillic/Greek lookalikes to Latin so "USDС" (Cyrillic С)
+// cannot slip past the symbol comparison.
+const LOOKALIKES = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Η': 'H', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Χ': 'X', 'Ζ': 'Z' };
+function foldSymbol(s) {
+  return String(s || '').trim().toUpperCase().split('').map((c) => LOOKALIKES[c] || c).join('');
+}
+
+function identityCheck(address, market) {
+  const symbol = foldSymbol(market?.symbol);
+  const name = String(market?.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const impersonationWarnings = [];
+  let verifiedLabel = null;
+  for (const known of KNOWN_TOKENS) {
+    if (address === known.mint) {
+      verifiedLabel = known.label;
+      continue;
+    }
+    if ((symbol && symbol === known.symbol) || (name && known.names.includes(name))) {
+      impersonationWarnings.push(
+        `This token calls itself ${known.symbol} (${known.label}), but its mint address is not the official ${known.label} mint (${known.mint}). ` +
+        `Anyone can create a token with a famous name and logo — the name proves nothing, only the mint address identifies a token. ` +
+        `Do not buy or accept this thinking it is ${known.label}; if you wanted the real ${known.symbol}, use the official mint above.`
+      );
+    }
+  }
+  return { verifiedLabel, impersonationWarnings };
+}
+
+function verdictFor(checks, impersonationWarnings = []) {
+  // A possible impersonation outranks every mechanical check: a copycat
+  // with a clean-looking pool is still not the token it claims to be.
+  if (impersonationWarnings.length) {
+    return { level: 'danger', text: 'High risk — this token appears to be impersonating a well-known token (see the identity warning below). Do not buy it thinking it is the real thing.' };
+  }
   const dangers = checks.filter((c) => c.status === 'danger').length;
   const cautions = checks.filter((c) => c.status === 'caution').length;
   const unknowns = checks.filter((c) => c.status === 'unknown').length;
@@ -527,11 +578,15 @@ async function buildReport(address, cfg) {
     }
   }
 
+  const identity = identityCheck(address, m);
+
   return {
     address,
     generatedAt: new Date().toISOString(),
     dataSource: cfg.provider,
+    impersonationWarnings: identity.impersonationWarnings,
     token: {
+      verifiedLabel: identity.verifiedLabel,
       name: m.name || (mintInfo ? 'Unknown token' : null),
       symbol: m.symbol || null,
       imageUrl: m.imageUrl,
@@ -553,7 +608,7 @@ async function buildReport(address, cfg) {
       name: p.name, dex: p.dex, reserveUsd: p.reserveUsd, volumeH24Usd: p.volumeH24Usd, createdAt: p.createdAt, address: p.address,
     })),
     checks,
-    verdict: verdictFor(checks),
+    verdict: verdictFor(checks, identity.impersonationWarnings),
     warnings,
   };
 }
@@ -599,3 +654,6 @@ if (require.main === module) {
 }
 
 module.exports = handleRequest;
+// Exposed for unit tests; the HTTP handler above is the product surface.
+module.exports.identityCheck = identityCheck;
+module.exports.verdictFor = verdictFor;
