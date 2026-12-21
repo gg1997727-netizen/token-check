@@ -159,6 +159,32 @@ async function fetchTokenWithRetry(url, headers) {
   throw lastErr;
 }
 
+function poolRole(relationships, address) {
+  const baseId = relationships?.base_token?.data?.id || '';
+  const quoteId = relationships?.quote_token?.data?.id || '';
+  if (baseId === `solana_${address}` || baseId.endsWith(`_${address}`)) return 'base';
+  if (quoteId === `solana_${address}` || quoteId.endsWith(`_${address}`)) return 'quote';
+  return null;
+}
+
+function comparePools(x, y) {
+  const rank = (p) => (p.role === 'base' ? 0 : p.role === 'quote' ? 2 : 1);
+  return rank(x) - rank(y)
+    || (y.volumeH24Usd || 0) - (x.volumeH24Usd || 0)
+    || (y.reserveUsd || 0) - (x.reserveUsd || 0);
+}
+
+// Buy/sell counts from the token's point of view. In a pool where the
+// token is the quote asset, a recorded "buy" buys the other token and
+// therefore sells this one — swap the counts so sell pressure always
+// means people selling the token being checked.
+function tokenTradeCounts(pool) {
+  if (pool.buysH24 == null || pool.sellsH24 == null) return null;
+  return pool.role === 'quote'
+    ? { buys: pool.sellsH24, sells: pool.buysH24 }
+    : { buys: pool.buysH24, sells: pool.sellsH24 };
+}
+
 async function getMarketData(cfg, address) {
   const tokenUrl = `${cfg.base}${cfg.prefix}/networks/solana/tokens/${address}`;
   const poolsUrl = `${tokenUrl}/pools?page=1`;
@@ -176,12 +202,18 @@ async function getMarketData(cfg, address) {
       }
     : null;
   const t = tokenRes?.data?.attributes || {};
-  const pools = (poolsRes?.data || []).map((p) => {
+  const parsePools = (res) => (res?.data || []).map((p) => {
     const a = p.attributes || {};
     return {
       address: a.address,
       name: a.name || 'Pool',
       dex: p.relationships?.dex?.data?.id || null,
+      // Which side of the pool is this token? Relationship ids look like
+      // "solana_<mint>". This matters twice over: a pool where the token is
+      // merely the quote asset (e.g. a brand-new MONERO/USDC pool) says
+      // nothing about the token's own market age, and its buy/sell counts
+      // are inverted relative to the token (buying MONERO = selling USDC).
+      role: poolRole(p.relationships, address),
       reserveUsd: num(a.reserve_in_usd),
       volumeH24Usd: num(a.volume_usd?.h24),
       createdAt: a.pool_created_at || null,
@@ -192,10 +224,25 @@ async function getMarketData(cfg, address) {
       changeH24: num(a.price_change_percentage?.h24),
     };
   });
-  // Rank pools by 24h volume, not reserve: for concentrated-liquidity pools
-  // where this token is the quote asset, the reported reserve_in_usd can be
-  // wildly inflated, while volume reliably identifies the main trading pool.
-  pools.sort((x, y) => (y.volumeH24Usd || 0) - (x.volumeH24Usd || 0) || (y.reserveUsd || 0) - (x.reserveUsd || 0));
+  const pools = parsePools(poolsRes);
+  // Quote-heavy assets (USDC, USDT) can fill the whole first page with
+  // pools that merely price in them, leaving no base-asset pool to grade
+  // pool age on. Only then, look at up to two more pages for one —
+  // ordinary tokens never pay for the extra calls.
+  for (let page = 2; page <= 3 && pools.length >= 20 && !pools.some((p) => p.role === 'base'); page++) {
+    const more = parsePools(await fetchJSON(`${tokenUrl}/pools?page=${page}`, cfg.headers).catch(() => null));
+    if (!more.length) break;
+    const seen = new Set(pools.map((p) => p.address));
+    for (const p of more) if (!seen.has(p.address)) pools.push(p);
+  }
+  // Rank pools where this token is the base asset first (that is the
+  // token's own market), then by 24h volume, not reserve: for
+  // concentrated-liquidity pools where this token is the quote asset, the
+  // reported reserve_in_usd can be wildly inflated, while volume reliably
+  // identifies the main trading pool. Without the base-first rule, a
+  // one-day-old pool that merely prices in USDC becomes USDC's "main
+  // pool" and its age/sell counts grade USDC as a brand-new rug risk.
+  pools.sort(comparePools);
 
   return {
     name: t.name || null,
@@ -249,6 +296,19 @@ function checkLiquidity(market) {
 
 function checkPoolAge(market) {
   const top = market.pools[0];
+  // No pool where this token is the base asset was found — it only shows
+  // up as the quote (pricing) asset in other tokens' pools. Those pools'
+  // ages date the other tokens' markets, not this one: a one-day-old
+  // MONERO/USDC pool must not grade USDC as a brand-new token. Say so
+  // instead of grading on the wrong pool.
+  if (top && top.role === 'quote') {
+    return {
+      id: 'pool-age', label: 'Pool age', status: 'unknown',
+      headline: 'Only found as the pricing asset in other tokens\' pools',
+      detail: 'Every active pool we found uses this token as the quote (pricing) asset — like USDC pricing other tokens — rather than trading it as the base asset. Those pools\' ages say nothing about how long this token itself has traded, so we won\'t grade this check on them. Being used to price other tokens is itself a sign of an established asset, but verify the mint address above is the real one.',
+      facts: { mainPoolName: top.name, mainPoolRole: 'quote' },
+    };
+  }
   const days = top ? daysSince(top.createdAt) : null;
   if (days == null) {
     return {
@@ -377,10 +437,16 @@ function checkConcentration(largest, supplyUi, holderInfo) {
 }
 
 function checkSellPressure(market) {
-  const top = market.pools.slice(0, 5);
+  // Aggregate the five most active pools by volume (base or quote — trade
+  // direction is normalised by tokenTradeCounts), not simply the first
+  // five after base-first ranking.
+  const top = [...market.pools]
+    .sort((x, y) => (y.volumeH24Usd || 0) - (x.volumeH24Usd || 0))
+    .slice(0, 5);
   let buys = 0, sells = 0, seen = false;
   for (const p of top) {
-    if (p.buysH24 != null && p.sellsH24 != null) { buys += p.buysH24; sells += p.sellsH24; seen = true; }
+    const counts = tokenTradeCounts(p);
+    if (counts) { buys += counts.buys; sells += counts.sells; seen = true; }
   }
   if (!seen || buys + sells === 0) {
     return {
@@ -605,7 +671,7 @@ async function buildReport(address, cfg) {
     },
     extensionWarnings: extensionWarnings(mintInfo),
     pools: m.pools.slice(0, 3).map((p) => ({
-      name: p.name, dex: p.dex, reserveUsd: p.reserveUsd, volumeH24Usd: p.volumeH24Usd, createdAt: p.createdAt, address: p.address,
+      name: p.name, dex: p.dex, role: p.role, reserveUsd: p.reserveUsd, volumeH24Usd: p.volumeH24Usd, createdAt: p.createdAt, address: p.address,
     })),
     checks,
     verdict: verdictFor(checks, identity.impersonationWarnings),
@@ -657,3 +723,6 @@ module.exports = handleRequest;
 // Exposed for unit tests; the HTTP handler above is the product surface.
 module.exports.identityCheck = identityCheck;
 module.exports.verdictFor = verdictFor;
+module.exports.poolRole = poolRole;
+module.exports.comparePools = comparePools;
+module.exports.tokenTradeCounts = tokenTradeCounts;

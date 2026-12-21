@@ -27,7 +27,7 @@ CoinGecko's **onchain API** is the market-data core of the product (network id: 
 - `GET /onchain/networks/solana/tokens/{address}/pools` — the token's trading pools: reserve (liquidity), pool creation time, 24h volume, and 24h transaction counts (buys / sells / buyers / sellers) used for the sell-pressure check.
 - `GET /onchain/networks/solana/tokens/{address}/info` — token security/holder info: holder count and the top-10 holder distribution, used as the holder-concentration source whenever the live RPC lookup is rate-limited.
 
-One data-quality note: pools are ranked by 24h **volume**, not by reported reserve, because for concentrated-liquidity pools where the token is the quote asset, the reserve figure can be wildly inflated; the liquidity check additionally refuses to grade any pool whose reported reserve exceeds twice the token's market cap.
+One data-quality note: pools are ranked by 24h **volume**, not by reported reserve, because for concentrated-liquidity pools where the token is the quote asset, the reserve figure can be wildly inflated; the liquidity check additionally refuses to grade any pool whose reported reserve exceeds twice the token's market cap. Pool **roles** matter too: each pool's `base_token`/`quote_token` relationship is read, pools where the token is the base asset rank first (that is the token's own market), and buy/sell counts from quote-asset pools are inverted before grading sell pressure — in a MONERO/USDC pool, a recorded "buy" is buying MONERO, i.e. selling USDC. If a token only appears as the pricing asset in other tokens' pools (the USDC case), pool age is reported as unverified rather than grading the token by some other market's birthday.
 
 Key handling:
 
