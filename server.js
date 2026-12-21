@@ -465,7 +465,7 @@ function checkSellPressure(market) {
       status === 'good'
         ? `Across the biggest pools there were ${buys} buys and ${sells} sells in the last 24 hours — buyers are at least keeping up with sellers.`
         : status === 'caution'
-          ? `Across the biggest pools there were ${buys} buys and ${sells} sells in the last 24 hours — sellers are slightly ahead. Watch whether that trend is accelerating.`
+          ? `Across the biggest pools there were ${buys} buys and ${sells} sells in the last 24 hours — ${sellShare > 50 ? 'sellers are slightly ahead' : sellShare < 50 ? 'buyers are slightly ahead, but selling is close behind' : 'buying and selling are evenly matched'}. Watch whether that trend is accelerating.`
           : `Across the biggest pools there were ${buys} buys and ${sells} sells in the last 24 hours — sellers are dominating. People who already hold this token are heading for the exit.`,
     facts: { buysH24: buys, sellsH24: sells, sellSharePct: Math.round(sellShare) },
   };
