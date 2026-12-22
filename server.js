@@ -306,7 +306,7 @@ function checkPoolAge(market) {
       id: 'pool-age', label: 'Pool age', status: 'unknown',
       headline: 'Only found as the pricing asset in other tokens\' pools',
       detail: 'Every active pool we found uses this token as the quote (pricing) asset — like USDC pricing other tokens — rather than trading it as the base asset. Those pools\' ages say nothing about how long this token itself has traded, so we won\'t grade this check on them. Being used to price other tokens is itself a sign of an established asset, but verify the mint address above is the real one.',
-      facts: { mainPoolName: top.name, mainPoolRole: 'quote' },
+      facts: { mainPoolName: top.name, mainPoolRole: 'quote', permanent: true },
     };
   }
   const days = top ? daysSince(top.createdAt) : null;
@@ -554,15 +554,34 @@ function verdictFor(checks, impersonationWarnings = []) {
   }
   const dangers = checks.filter((c) => c.status === 'danger').length;
   const cautions = checks.filter((c) => c.status === 'caution').length;
-  const unknowns = checks.filter((c) => c.status === 'unknown').length;
+  const unknownChecks = checks.filter((c) => c.status === 'unknown');
+  const unknowns = unknownChecks.length;
+  // Some unknowns are structural, not transient: a quote-only token's pool
+  // age can never be graded, so telling the user to "try again in a minute"
+  // would promise a fix that retrying cannot deliver. Only transient
+  // unknowns (rate limits, missing data) get the retry advice.
+  const permanentUnknowns = unknownChecks.filter((c) => c.facts && c.facts.permanent).length;
+  const transientUnknowns = unknowns - permanentUnknowns;
   // An unverified check must never let the verdict read as "all clear":
   // if a data source was rate-limited, say the report is incomplete.
-  const incomplete = unknowns > 0
-    ? ` Note: ${unknowns} of ${checks.length} checks could not be verified this time, so this report is incomplete — try again in a minute.`
-    : '';
+  let incomplete = '';
+  if (transientUnknowns > 0) {
+    incomplete += ` Note: ${transientUnknowns} of ${checks.length} checks could not be verified this time, so this report is incomplete — try again in a minute.`;
+  }
+  if (permanentUnknowns > 0) {
+    incomplete += ` Note: ${permanentUnknowns} of ${checks.length} checks cannot be graded for this kind of token (see below) — that is expected here, not a data error.`;
+  }
   if (dangers >= 2) return { level: 'danger', text: 'High risk — several serious red flags. Most people should walk away.' + incomplete };
   if (dangers === 1) return { level: 'danger', text: 'High risk — one serious red flag below. Read it before you even think about buying.' + incomplete };
-  if (unknowns > 0) return { level: 'caution', text: 'Incomplete report — nothing fatal found in the checks that ran, but some risks could not be verified.' + incomplete };
+  if (transientUnknowns > 0) return { level: 'caution', text: 'Incomplete report — nothing fatal found in the checks that ran, but some risks could not be verified.' + incomplete };
+  if (permanentUnknowns > 0) {
+    const base = cautions >= 2
+      ? 'Mixed picture — no fatal flaw found, but a few things deserve caution.'
+      : cautions === 1
+        ? 'Mostly fine — one caution flag worth knowing about.'
+        : 'No major red flags found in the checks that ran. That is not a guarantee — always do your own research.';
+    return { level: 'caution', text: base + incomplete };
+  }
   if (cautions >= 2) return { level: 'caution', text: 'Mixed picture — no fatal flaw found, but a few things deserve caution.' };
   if (cautions === 1) return { level: 'caution', text: 'Mostly fine — one caution flag worth knowing about.' };
   return { level: 'good', text: 'No major red flags found in these checks. That is not a guarantee — always do your own research.' };
